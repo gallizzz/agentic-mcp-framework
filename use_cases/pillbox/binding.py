@@ -15,7 +15,6 @@ ASM models in resources/models/: they must match the declarations in the `.asm` 
 
 import json
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,7 +27,7 @@ from enforcement.contracts import (Action, AsmError, AsmState, Command, Enforcer
 class DoseParameters(BaseModel):
     """Parameters of the only action kind, `reschedule`: move one dose to a new time."""
     model_config = ConfigDict(extra="forbid", strict=True)
-    compartment: Literal["compartment1", "compartment2"]
+    compartment: str  # One of the configured compartments (checked in validate_plan)
     dose_index: int = Field(ge=0)
     time: int = Field(ge=0, le=1439)  # The example interface represents one day.
 
@@ -38,7 +37,7 @@ class Deadline(BaseModel):
     it is passed to the coordinator ASM, which checks it on the simulated plan. Note that
     `plan_description` does not advertise it to the LLM."""
     model_config = ConfigDict(extra="forbid", strict=True)
-    compartment: Literal["compartment1", "compartment2"]
+    compartment: str  # One of the configured compartments (checked in validate_plan)
     dose_index: int = Field(ge=0)
     latest_time: int = Field(ge=0, le=1439)
 
@@ -126,8 +125,6 @@ class PillboxBinding:
         # section (read by the framework) the file holds the trusted parameters of this domain.
         self.config = json.loads(config_path.read_text(encoding="utf-8"))
         self.compartments = self.config["compartments"]
-        if self.compartments != ["compartment1", "compartment2"]:
-            raise ValueError("The included ASM bundle defines exactly two compartments")
 
     def plan_description(self) -> str:
         # Appended to the `submit_plan` tool description: it is the LLM's only documentation
@@ -155,19 +152,24 @@ class PillboxBinding:
             if action.kind != "reschedule":
                 raise ValueError("This example supports only reschedule actions")
             parameters = DoseParameters.model_validate(action.parameters)
+            if parameters.compartment not in self.compartments:
+                raise ValueError(f"Unknown compartment; allowed: {', '.join(self.compartments)}")
             if parameters.dose_index >= len(self.config["windows"][parameters.compartment]):
                 raise ValueError("Dose index has no configured entry")
         goals = Goals.model_validate(plan.goals)
         if goals.preview_deadline is not None:
             deadline = goals.preview_deadline
+            if deadline.compartment not in self.compartments:
+                raise ValueError("Deadline refers to an unknown compartment")
             if deadline.dose_index >= len(self.config["windows"][deadline.compartment]):
                 raise ValueError("Deadline refers to an unknown dose index")
 
     def initial_inputs(self) -> dict[str, str]:
         # Every monitored function of the device (and of the command interface) set to its
         # idle value: later steps start from this and override only what they need.
-        inputs = {"systemTime": str(self.config["system_time"]),
-                  "openSwitch(1)": "false", "openSwitch(2)": "false"}
+        inputs = {"systemTime": str(self.config["system_time"])}
+        # Open switches are numbered from 1 in the order of `compartments` (getID of the device model)
+        inputs.update({f"openSwitch({number})": "false" for number in range(1, len(self.compartments) + 1)})
         for compartment in self.compartments:
             for name in ("setNewTime", "setOriginalTime", "skipNextPill", "agentUpdate"):
                 inputs[f"{name}({compartment})"] = "false"
