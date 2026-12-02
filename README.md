@@ -12,7 +12,8 @@ For the theoretical background, the software architecture and the ASM model spec
 
 Before you start, make sure the following are installed on your machine:
 
-* **Docker** and **Docker Compose**
+* To run the agent with Docker: **Docker** and **Docker Compose** *(developed with Docker 29.6.1 and Docker Compose v5.3.1)*
+* To run the agent without Docker: **Python 3.11** or later
 * **Java (JRE 17+)** *(required on the host to run the AsmetaS Java server)*
 * A **Google AI Studio API key** to access the Gemini models ([get one here](https://aistudio.google.com/))
 
@@ -68,9 +69,25 @@ docker compose run --rm agentic-system
 
 ---
 
+## Running the Agent without Docker
+
+Run these commands from the project folder:
+
+```bash
+# 1. Install the dependencies
+pip install -r requirements.txt
+
+# 2. Start the interactive agent
+python core/agent_graph.py
+```
+
+The agent reads the settings from `.env`, just like with Docker. The next time, only activate the virtual environment and start the agent.
+
+---
+
 ## Usage
 
-Once the container is running, the interactive `You:` prompt appears. You can talk to the agent in natural language. The examples use the `pillbox` use case, a pill organizer with synthetic data.
+Once the agent is running, the interactive `You:` prompt appears. You can talk to the agent in natural language. The examples use the `pillbox` use case, a pill organizer with synthetic data.
 
 ### Example commands to try:
 
@@ -88,7 +105,7 @@ To leave the session, type `exit` or `quit`.
 
 ### Scenarios without the LLM
 
-For controlled experiments, with the AsmetaS server running:
+For controlled experiments, with the AsmetaS server running and the virtual environment active (see [Running the Agent without Docker](#running-the-agent-without-docker)):
 
 ```bash
 python use_cases/pillbox/run_scenario.py run use_cases/pillbox/scenarios/M1.json
